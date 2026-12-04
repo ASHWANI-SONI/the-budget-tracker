@@ -2,6 +2,7 @@ import express from 'express';
 import { getAuthUrl, getTokens, getUserInfo } from '../services/google/auth';
 import { AppDataSource } from '../config/data-source';
 import { User } from '../models/User';
+import { encryptToken } from '../utils/tokenCrypto';
 
 const router = express.Router();
 
@@ -37,10 +38,10 @@ router.get('/google/callback', async (req, res) => {
             user.totalBalance = 0; // Default
         }
 
-        // Update tokens
-        user.accessToken = tokens.access_token!;
+        // Encrypt OAuth tokens before persisting at rest
+        user.accessToken = encryptToken(tokens.access_token!);
         if (tokens.refresh_token) {
-            user.refreshToken = tokens.refresh_token;
+            user.refreshToken = encryptToken(tokens.refresh_token);
         }
 
         await userRepository.save(user);
