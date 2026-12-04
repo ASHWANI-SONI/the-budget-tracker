@@ -12,13 +12,23 @@ dotenv.config();
 console.log('[Config] DATABASE_URL present:', !!process.env.DATABASE_URL);
 console.log('[Config] NODE_ENV:', process.env.NODE_ENV);
 
+const isProduction = process.env.NODE_ENV === 'production';
+
+const sslConfig = isProduction
+    ? {
+          rejectUnauthorized: true,
+          ...(process.env.DB_SSL_CA ? { ca: process.env.DB_SSL_CA } : {}),
+      }
+    : false;
+
 export const AppDataSource = new DataSource({
     type: "postgres",
     url: process.env.DATABASE_URL,
-    synchronize: true, // Enable for now to ensure tables are created in Railway DB
+    // Never auto-synchronize schema in production unless explicitly requested
+    synchronize: !isProduction || process.env.TYPEORM_SYNCHRONIZE === 'true',
     logging: false,
     entities: [User, Bank, BankTemplate, Transaction],
     migrations: [],
     subscribers: [],
-    ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
+    ssl: sslConfig,
 });
