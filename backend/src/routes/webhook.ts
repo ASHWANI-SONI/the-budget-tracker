@@ -5,6 +5,7 @@ import { Transaction, TransactionStatus, TransactionType } from '../models/Trans
 import { BankTemplate } from '../models/BankTemplate';
 import { getGmailClient } from '../services/google/auth';
 import { TemplateParser } from '../services/parser/TemplateParser';
+import { decryptToken } from '../utils/tokenCrypto';
 
 const router = express.Router();
 
@@ -58,8 +59,10 @@ router.post('/gmail', async (req, res) => {
             return;
         }
 
-        // Get Gmail client
-        const gmail = getGmailClient(user.accessToken, user.refreshToken);
+        // Decrypt tokens and create Gmail client
+        const accessToken = decryptToken(user.accessToken);
+        const refreshToken = user.refreshToken ? decryptToken(user.refreshToken) : undefined;
+        const gmail = getGmailClient(accessToken, refreshToken);
 
         // Fetch recent unread messages from inbox
         const messagesResponse = await gmail.users.messages.list({
