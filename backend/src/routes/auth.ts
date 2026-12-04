@@ -2,6 +2,7 @@ import express from 'express';
 import { getAuthUrl, getTokens, getUserInfo } from '../services/google/auth';
 import { AppDataSource } from '../config/data-source';
 import { User } from '../models/User';
+import { issueAuthCode, consumeAuthCode, signSessionToken } from '../middleware/auth';
 
 const router = express.Router();
 
@@ -55,9 +56,10 @@ router.get('/google/callback', async (req, res) => {
             // Continue anyway - user can still use the app
         }
 
-        // Redirect to Frontend Dashboard
+        // Redirect to Frontend Dashboard with a short-lived one-time code instead of raw userId
+        const authCode = issueAuthCode(user.id);
         const frontendUrl = (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, '');
-        res.redirect(`${frontendUrl}/dashboard?userId=${user.id}`);
+        res.redirect(`${frontendUrl}/dashboard?code=${encodeURIComponent(authCode)}`);
 
     } catch (error: any) {
         console.error('Error during Google Auth Callback:', {
@@ -69,6 +71,42 @@ router.get('/google/callback', async (req, res) => {
             error: 'Authentication failed',
             details: process.env.NODE_ENV === 'development' ? error.message : undefined
         });
+    }
+});
+
+// POST /api/auth/exchange
+// Exchanges a single-use auth code for a signed session JWT
+router.post('/exchange', async (req, res) => {
+    const { code } = req.body;
+    if (!code || typeof code !== 'string') {
+        return res.status(400).json({ error: 'Missing authorization code' });
+    }
+
+    const userId = consumeAuthCode(code);
+    if (!userId) {
+        return res.status(401).json({ error: 'Invalid or expired authorization code' });
+    }
+
+    try {
+        const userRepository = AppDataSource.getRepository(User);
+        const user = await userRepository.findOneBy({ id: userId });
+        if (!user) {
+            return res.status(404).json({ error: 'User not found' });
+        }
+
+        const token = signSessionToken(user.id);
+        res.json({
+            token,
+            user: {
+                id: user.id,
+                email: user.email,
+                totalBalance: Number(user.totalBalance),
+                currencyCode: user.currencyCode,
+            },
+        });
+    } catch (error) {
+        console.error('Error during auth code exchange:', error);
+        res.status(500).json({ error: 'Authentication exchange failed' });
     }
 });
 

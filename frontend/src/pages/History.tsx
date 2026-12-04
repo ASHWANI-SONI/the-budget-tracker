@@ -17,8 +17,9 @@ export default function History() {
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
+        const token = localStorage.getItem('budget_tracker_token');
         const userId = localStorage.getItem('budget_tracker_user_id');
-        if (!userId) {
+        if (!token || !userId) {
             window.location.href = '/login';
             return;
         }
