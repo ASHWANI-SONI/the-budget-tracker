@@ -5,6 +5,7 @@ import { Transaction, TransactionStatus, TransactionType } from '../models/Trans
 import { BankTemplate } from '../models/BankTemplate';
 import { getGmailClient } from '../services/google/auth';
 import { TemplateParser } from '../services/parser/TemplateParser';
+import { isExactSenderMatch, verifyPubSubRequest } from '../utils/webhookSecurity';
 
 const router = express.Router();
 
@@ -25,7 +26,13 @@ interface GmailNotification {
 // POST /api/webhook/gmail
 // Receives Pub/Sub push notifications
 router.post('/gmail', async (req, res) => {
-    console.log('[Webhook] Received Pub/Sub notification');
+    const verification = await verifyPubSubRequest(req);
+    if (!verification.authorized) {
+        console.warn('[Webhook] Rejected unauthenticated request:', verification.reason);
+        return res.status(verification.status).json({ error: verification.reason || 'Unauthorized' });
+    }
+
+    console.log('[Webhook] Received verified Pub/Sub notification');
 
     // Acknowledge immediately to prevent retries
     res.status(200).send('OK');
@@ -33,7 +40,7 @@ router.post('/gmail', async (req, res) => {
     try {
         const pubsubMessage: PubSubMessage = req.body;
 
-        if (!pubsubMessage.message?.data) {
+        if (!pubsubMessage?.message?.data) {
             console.log('[Webhook] No message data');
             return;
         }
@@ -41,6 +48,11 @@ router.post('/gmail', async (req, res) => {
         // Decode base64 message
         const decodedData = Buffer.from(pubsubMessage.message.data, 'base64').toString('utf-8');
         const notification: GmailNotification = JSON.parse(decodedData);
+
+        if (!notification.emailAddress || typeof notification.emailAddress !== 'string') {
+            console.log('[Webhook] Invalid emailAddress in notification');
+            return;
+        }
 
         console.log('[Webhook] Email notification for:', notification.emailAddress);
 
@@ -141,8 +153,8 @@ router.post('/gmail', async (req, res) => {
                 const templateSender = templateConfig.senderEmail?.toLowerCase() || '';
                 console.log(`[Webhook] Checking template "${templateConfig.bankName}" (sender: ${templateSender})`);
 
-                // Check if sender matches
-                if (templateSender && !sender.toLowerCase().includes(templateSender)) {
+                // Check if sender matches the exact email address (prevents display-name spoofing)
+                if (templateSender && !isExactSenderMatch(sender, templateSender)) {
                     console.log('[Webhook] Sender mismatch, skipping');
                     continue;
                 }
