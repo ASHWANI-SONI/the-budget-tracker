@@ -2,20 +2,40 @@ import express from 'express';
 import { getAuthUrl, getTokens, getUserInfo } from '../services/google/auth';
 import { AppDataSource } from '../config/data-source';
 import { User } from '../models/User';
+import { createOAuthState, OAUTH_STATE_COOKIE_NAME, verifyOAuthState } from '../utils/oauthState';
 
 const router = express.Router();
 
 // GET /api/auth/google
-// Redirects user to Google Login
+// Redirects user to Google Login with CSRF state cookie
 router.get('/google', (req, res) => {
-    const url = getAuthUrl();
+    const { state, signedCookieValue, maxAgeMs } = createOAuthState();
+    res.cookie(OAUTH_STATE_COOKIE_NAME, signedCookieValue, {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: process.env.NODE_ENV === 'production',
+        maxAge: maxAgeMs,
+    });
+    const url = getAuthUrl(state);
     res.redirect(url);
 });
 
 // GET /api/auth/google/callback
-// Handles Google callback, gets tokens, creates/updates user
+// Handles Google callback, verifies CSRF state, gets tokens, creates/updates user
 router.get('/google/callback', async (req, res) => {
     const code = req.query.code as string;
+    const state = req.query.state as string | undefined;
+
+    const isValidState = verifyOAuthState(req.headers.cookie, state);
+    res.clearCookie(OAUTH_STATE_COOKIE_NAME, {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: process.env.NODE_ENV === 'production',
+    });
+
+    if (!isValidState) {
+        return res.status(403).json({ error: 'Invalid or expired OAuth state' });
+    }
 
     if (!code) {
         return res.status(400).json({ error: 'No code provided' });

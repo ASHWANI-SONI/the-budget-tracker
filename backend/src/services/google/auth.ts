@@ -15,7 +15,7 @@ export const getOAuth2Client = () => {
 // For backward compatibility but using the helper
 // const oauth2Client = getOAuth2Client(); // Removed global instance to avoid build-time placeholder issues
 
-export const getAuthUrl = () => {
+export const getAuthUrl = (state: string) => {
     const client = getOAuth2Client();
     const scopes = [
         'https://www.googleapis.com/auth/userinfo.profile',
@@ -26,7 +26,8 @@ export const getAuthUrl = () => {
     return client.generateAuthUrl({
         access_type: 'offline',
         scope: scopes,
-        prompt: 'consent'
+        prompt: 'consent',
+        state
     });
 };
 
