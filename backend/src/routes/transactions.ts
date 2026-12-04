@@ -2,22 +2,24 @@ import express from 'express';
 import { AppDataSource } from '../config/data-source';
 import { Transaction, TransactionStatus, TransactionType } from '../models/Transaction';
 import { User } from '../models/User';
+import { requireAuth, AuthenticatedRequest } from '../middleware/auth';
 
 const router = express.Router();
 
-// GET /api/transactions/history (Confirmed transactions sorted by date)
-router.get('/history', async (req, res) => {
-    const { userId } = req.query;
+router.use(requireAuth);
 
-    if (!userId) {
-        return res.status(400).json({ error: "userId is required" });
+// GET /api/transactions/history (Confirmed transactions sorted by date)
+router.get('/history', async (req: AuthenticatedRequest, res) => {
+    const requestedUserId = req.query.userId as string | undefined;
+    if (requestedUserId && requestedUserId !== req.userId) {
+        return res.status(403).json({ error: "Forbidden" });
     }
 
     try {
         const transactionRepo = AppDataSource.getRepository(Transaction);
         const transactions = await transactionRepo.find({
             where: {
-                userId: userId as string,
+                userId: req.userId!,
                 status: TransactionStatus.CONFIRMED
             },
             order: { transactionDate: 'DESC' },
@@ -31,19 +33,18 @@ router.get('/history', async (req, res) => {
     }
 });
 
-// GET /api/transactions/pending?userId=...
-router.get('/pending', async (req, res) => {
-    const { userId } = req.query;
-
-    if (!userId) {
-        return res.status(400).json({ error: "Missing userId" });
+// GET /api/transactions/pending
+router.get('/pending', async (req: AuthenticatedRequest, res) => {
+    const requestedUserId = req.query.userId as string | undefined;
+    if (requestedUserId && requestedUserId !== req.userId) {
+        return res.status(403).json({ error: "Forbidden" });
     }
 
     try {
         const repo = AppDataSource.getRepository(Transaction);
         const transactions = await repo.find({
             where: {
-                userId: userId as string,
+                userId: req.userId!,
                 status: TransactionStatus.PENDING
             },
             order: { transactionDate: 'DESC' }
@@ -56,17 +57,16 @@ router.get('/pending', async (req, res) => {
 });
 
 // POST /api/transactions/:id/confirm
-router.post('/:id/confirm', async (req, res) => {
+router.post('/:id/confirm', async (req: AuthenticatedRequest, res) => {
     const { id } = req.params;
     const { amount, description, category } = req.body; // Allow editing details
 
     try {
         const transactionRepo = AppDataSource.getRepository(Transaction);
 
-        // We don't need to explicitly fetch User repo here if we use relations
-
+        // Enforce ownership on lookup
         let transaction = await transactionRepo.findOne({
-            where: { id },
+            where: { id, userId: req.userId! },
             relations: ["user"]
         });
 
@@ -115,12 +115,18 @@ router.post('/:id/confirm', async (req, res) => {
 });
 
 // POST /api/transactions (Manual Entry)
-router.post('/', async (req, res) => {
-    const { amount, description, type, transactionDate, userId } = req.body;
+router.post('/', async (req: AuthenticatedRequest, res) => {
+    const { amount, description, type, transactionDate, userId: bodyUserId } = req.body;
 
-    if (!amount || !userId || !type) {
+    if (bodyUserId && bodyUserId !== req.userId) {
+        return res.status(403).json({ error: "Forbidden" });
+    }
+
+    if (!amount || !type) {
         return res.status(400).json({ error: "Missing required fields" });
     }
+
+    const userId = req.userId!;
 
     try {
         const transactionRepo = AppDataSource.getRepository(Transaction);
@@ -174,12 +180,12 @@ router.post('/', async (req, res) => {
 });
 
 // DELETE /api/transactions/:id (Discard)
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', async (req: AuthenticatedRequest, res) => {
     const { id } = req.params;
 
     try {
         const repo = AppDataSource.getRepository(Transaction);
-        const transaction = await repo.findOneBy({ id });
+        const transaction = await repo.findOneBy({ id, userId: req.userId! });
 
         if (!transaction) {
             return res.status(404).json({ error: "Transaction not found" });

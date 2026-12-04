@@ -5,12 +5,12 @@ import History from './pages/History';
 
 // Simple Auth Guard
 const ProtectedRoute = ({ children }: { children: any }) => {
-  const userId = localStorage.getItem('budget_tracker_user_id');
+  const token = localStorage.getItem('budget_tracker_token');
   const urlParams = new URLSearchParams(window.location.search);
-  const userIdFromUrl = urlParams.get('userId');
+  const authCodeFromUrl = urlParams.get('code');
 
-  // Allow access if userId is in storage OR in URL (Dashboard will handle saving it)
-  if (!userId && !userIdFromUrl) {
+  // Allow access if a session token exists OR an OAuth exchange code is present (Dashboard will exchange it)
+  if (!token && !authCodeFromUrl) {
     return <Navigate to="/login" replace />;
   }
   return children;

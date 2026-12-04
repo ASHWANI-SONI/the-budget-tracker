@@ -17,16 +17,26 @@ export default function Dashboard() {
 
     useEffect(() => {
         const urlParams = new URLSearchParams(window.location.search);
-        const urlUserId = urlParams.get('userId');
+        const authCode = urlParams.get('code');
+        const storedToken = localStorage.getItem('budget_tracker_token');
         const storedUserId = localStorage.getItem('budget_tracker_user_id');
 
-        if (urlUserId) {
-            // Login success callback
-            localStorage.setItem('budget_tracker_user_id', urlUserId);
-            setUserId(urlUserId);
-            // Clean URL
+        if (authCode) {
+            // Exchange single-use code for signed session JWT
             window.history.replaceState({}, '', '/dashboard');
-        } else if (storedUserId) {
+            api.post('/auth/exchange', { code: authCode })
+                .then((res) => {
+                    localStorage.setItem('budget_tracker_token', res.data.token);
+                    localStorage.setItem('budget_tracker_user_id', res.data.user.id);
+                    setUserId(res.data.user.id);
+                })
+                .catch((err) => {
+                    console.error('Failed to exchange auth code:', err);
+                    localStorage.removeItem('budget_tracker_token');
+                    localStorage.removeItem('budget_tracker_user_id');
+                    window.location.href = '/login';
+                });
+        } else if (storedToken && storedUserId) {
             // Session exists
             setUserId(storedUserId);
         } else {
@@ -214,6 +224,7 @@ export default function Dashboard() {
                 <button
                     className="flex flex-col items-center gap-1 hover:text-gray-600"
                     onClick={() => {
+                        localStorage.removeItem('budget_tracker_token');
                         localStorage.removeItem('budget_tracker_user_id');
                         window.location.href = '/login';
                     }}
