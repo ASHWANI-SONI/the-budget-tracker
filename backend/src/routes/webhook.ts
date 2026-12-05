@@ -22,6 +22,35 @@ interface GmailNotification {
     historyId: number;
 }
 
+const MAX_STORED_BODY_LENGTH = 50000;
+
+function extractBodyFromPayload(payload: any): string {
+    if (!payload) return '';
+
+    if (payload.body?.data) {
+        return Buffer.from(payload.body.data, 'base64url').toString('utf-8');
+    }
+
+    if (Array.isArray(payload.parts)) {
+        for (const part of payload.parts) {
+            if (part.mimeType === 'text/plain' && part.body?.data) {
+                return Buffer.from(part.body.data, 'base64url').toString('utf-8');
+            }
+        }
+        for (const part of payload.parts) {
+            if (part.mimeType === 'text/html' && part.body?.data) {
+                return Buffer.from(part.body.data, 'base64url').toString('utf-8');
+            }
+        }
+        for (const part of payload.parts) {
+            const nested = extractBodyFromPayload(part);
+            if (nested) return nested;
+        }
+    }
+
+    return '';
+}
+
 // POST /api/webhook/gmail
 // Receives Pub/Sub push notifications
 router.post('/gmail', async (req, res) => {
@@ -102,38 +131,13 @@ router.post('/gmail', async (req, res) => {
             const sender = fromHeader?.value || '';
             console.log('[Webhook] Processing message from:', sender);
 
-            // Get message body (handle multipart)
-            let body = '';
-            const payload = fullMessage.data.payload;
-            if (payload?.body?.data) {
-                body = Buffer.from(payload.body.data, 'base64').toString('utf-8');
-            } else if (payload?.parts) {
-                // Try text/plain first, then text/html
-                for (const part of payload.parts) {
-                    if (part.mimeType === 'text/plain' && part.body?.data) {
-                        body = Buffer.from(part.body.data, 'base64').toString('utf-8');
-                        break;
-                    }
-                }
-                // If no plain text, try HTML
-                if (!body) {
-                    for (const part of payload.parts) {
-                        if (part.mimeType === 'text/html' && part.body?.data) {
-                            body = Buffer.from(part.body.data, 'base64').toString('utf-8');
-                            break;
-                        }
-                    }
-                }
-            }
+            // Get message body (handles nested multipart and Gmail base64url encoding)
+            const body = extractBodyFromPayload(fullMessage.data.payload).slice(0, MAX_STORED_BODY_LENGTH);
 
             if (!body) {
                 console.log('[Webhook] No body found for message:', msg.id);
                 continue;
             }
-
-            // Strip HTML tags for matching
-            const cleanBody = body.replace(/<[^>]*>?/gm, ' ').replace(/\s+/g, ' ').trim();
-            console.log('[Webhook] Clean body preview:', cleanBody.substring(0, 200));
 
             // Try each template
             for (const template of templates) {
@@ -149,8 +153,8 @@ router.post('/gmail', async (req, res) => {
 
                 console.log('[Webhook] Sender matches template:', template.bank.name);
 
-                // Parse the email - pass cleanBody instead of raw HTML
-                const parsed = parser.parse(cleanBody, templateConfig);
+                // Pass raw bounded body so TemplateParser removes <style>/<script> blocks before stripping tags
+                const parsed = parser.parse(body, templateConfig);
                 console.log('[Webhook] Parse result:', parsed);
 
                 if (parsed) {

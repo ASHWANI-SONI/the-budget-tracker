@@ -18,12 +18,22 @@ export interface BankTemplateConfig {
     }>;
 }
 
+const MAX_EMAIL_BODY_LENGTH = 50000;
+
 export class TemplateParser {
     parse(emailBody: string, template: BankTemplateConfig): TransactionData | null {
-        // Normalize email body: remove HTML tags and their content (style, script)
-        const cleanBody = emailBody
-            .replace(/<(style|script)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
-            .replace(/<[^>]*>?/gm, ' ')
+        if (!emailBody || typeof emailBody !== 'string') {
+            return null;
+        }
+
+        // Bound input length before regex processing to mitigate ReDoS / CPU exhaustion
+        const boundedBody = emailBody.slice(0, MAX_EMAIL_BODY_LENGTH);
+
+        // Normalize email body: remove style/script blocks first, then HTML tags
+        const cleanBody = boundedBody
+            .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, ' ')
+            .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, ' ')
+            .replace(/<[^>]*>/g, ' ')
             .replace(/\s+/g, ' ')
             .trim();
 
