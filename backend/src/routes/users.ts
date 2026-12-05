@@ -1,11 +1,12 @@
 import express from 'express';
 import { AppDataSource } from '../config/data-source';
 import { User } from '../models/User';
+import { validateUuidParam } from '../middleware/security';
 
 const router = express.Router();
 
 // GET /api/users/:id
-router.get('/:id', async (req, res) => {
+router.get('/:id', validateUuidParam('id'), async (req, res) => {
     const { id } = req.params;
 
     try {
