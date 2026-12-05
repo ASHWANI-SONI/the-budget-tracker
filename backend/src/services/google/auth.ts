@@ -3,13 +3,24 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
+function requireEnv(name: string): string {
+    const value = process.env[name];
+    if (!value || value === 'placeholder') {
+        throw new Error(`Missing or invalid required environment variable: ${name}`);
+    }
+    return value;
+}
+
 // Helper to get OAuth2 client safely
 export const getOAuth2Client = () => {
-    return new google.auth.OAuth2(
-        process.env['GOOGLE_CLIENT_ID'] || 'placeholder',
-        process.env['GOOGLE_CLIENT_SECRET'] || 'placeholder',
-        process.env['GOOGLE_REDIRECT_URI'] || 'http://localhost:3000/api/auth/google/callback'
-    );
+    const clientId = requireEnv('GOOGLE_CLIENT_ID');
+    const clientSecret = requireEnv('GOOGLE_CLIENT_SECRET');
+    const redirectUri =
+        process.env.NODE_ENV === 'production'
+            ? requireEnv('GOOGLE_REDIRECT_URI')
+            : process.env['GOOGLE_REDIRECT_URI'] || 'http://localhost:3000/api/auth/google/callback';
+
+    return new google.auth.OAuth2(clientId, clientSecret, redirectUri);
 };
 
 // For backward compatibility but using the helper
@@ -63,7 +74,9 @@ export const getGmailClient = (accessToken: string, refreshToken?: string) => {
 export const setupGmailWatch = async (accessToken: string, refreshToken?: string) => {
     const gmail = getGmailClient(accessToken, refreshToken);
 
-    const topicName = `projects/${process.env.GOOGLE_PROJECT_ID}/topics/${process.env.PUBSUB_TOPIC_NAME}`;
+    const projectId = requireEnv('GOOGLE_PROJECT_ID');
+    const topic = requireEnv('PUBSUB_TOPIC_NAME');
+    const topicName = `projects/${projectId}/topics/${topic}`;
 
     const response = await gmail.users.watch({
         userId: 'me',
