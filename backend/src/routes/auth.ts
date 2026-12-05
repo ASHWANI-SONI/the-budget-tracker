@@ -49,9 +49,9 @@ router.get('/google/callback', async (req, res) => {
         try {
             const { getGmailClient, setupGmailWatch } = await import('../services/google/auth');
             await setupGmailWatch(tokens.access_token!, tokens.refresh_token || undefined);
-            console.log('Gmail watch activated for user:', user.email);
-        } catch (watchError) {
-            console.error('Failed to setup Gmail watch:', watchError);
+            console.log('Gmail watch activated for user:', user.id);
+        } catch (watchError: any) {
+            console.error('Failed to setup Gmail watch:', watchError?.message || 'Unknown error');
             // Continue anyway - user can still use the app
         }
 
@@ -60,14 +60,9 @@ router.get('/google/callback', async (req, res) => {
         res.redirect(`${frontendUrl}/dashboard?userId=${user.id}`);
 
     } catch (error: any) {
-        console.error('Error during Google Auth Callback:', {
-            message: error.message,
-            stack: error.stack,
-            response: error.response?.data
-        });
+        console.error('Error during Google Auth Callback:', error?.message || 'Unknown error');
         res.status(500).json({
-            error: 'Authentication failed',
-            details: process.env.NODE_ENV === 'development' ? error.message : undefined
+            error: 'Authentication failed'
         });
     }
 });
