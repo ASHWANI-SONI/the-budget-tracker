@@ -53,7 +53,7 @@ export class Transaction {
     @Column({ type: "enum", enum: TransactionStatus, default: TransactionStatus.PENDING })
     status!: TransactionStatus;
 
-    @Column("text", { name: "raw_body", nullable: true })
+    @Column("text", { name: "raw_body", nullable: true, select: false })
     rawBody!: string;
 
     @CreateDateColumn({ name: "created_at" })

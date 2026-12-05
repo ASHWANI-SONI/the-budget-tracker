@@ -5,6 +5,11 @@ import { User } from '../models/User';
 
 const router = express.Router();
 
+function sanitizeTransactionResponse(transaction: Transaction) {
+    const { rawBody: _rawBody, user: _user, ...safeTransaction } = transaction;
+    return safeTransaction;
+}
+
 // GET /api/transactions/history (Confirmed transactions sorted by date)
 router.get('/history', async (req, res) => {
     const { userId } = req.query;
@@ -24,7 +29,7 @@ router.get('/history', async (req, res) => {
             take: 50 // Limit to last 50
         });
 
-        res.json(transactions);
+        res.json(transactions.map(sanitizeTransactionResponse));
     } catch (error) {
         console.error("Error fetching transaction history:", error);
         res.status(500).json({ error: "Internal Server Error" });
@@ -48,7 +53,7 @@ router.get('/pending', async (req, res) => {
             },
             order: { transactionDate: 'DESC' }
         });
-        res.json(transactions);
+        res.json(transactions.map(sanitizeTransactionResponse));
     } catch (error) {
         console.error("Error fetching pending transactions:", error);
         res.status(500).json({ error: "Internal Server Error" });
@@ -106,7 +111,7 @@ router.post('/:id/confirm', async (req, res) => {
             await manager.save(user);
         });
 
-        res.json(transaction);
+        res.json(sanitizeTransactionResponse(transaction));
 
     } catch (error) {
         console.error("Error confirming transaction:", error);
@@ -159,16 +164,11 @@ router.post('/', async (req, res) => {
             await manager.save(user);
         });
 
-        res.json(transaction);
+        res.json(sanitizeTransactionResponse(transaction));
     } catch (error: any) {
-        console.error("Error creating transaction:", {
-            message: error.message,
-            stack: error.stack,
-            body: req.body
-        });
+        console.error("Error creating transaction:", error?.message || 'Unknown error');
         res.status(500).json({
-            error: "Internal Server Error",
-            details: error.message
+            error: "Internal Server Error"
         });
     }
 });

@@ -42,14 +42,12 @@ router.post('/gmail', async (req, res) => {
         const decodedData = Buffer.from(pubsubMessage.message.data, 'base64').toString('utf-8');
         const notification: GmailNotification = JSON.parse(decodedData);
 
-        console.log('[Webhook] Email notification for:', notification.emailAddress);
-
         // Find user by email
         const userRepo = AppDataSource.getRepository(User);
         const user = await userRepo.findOneBy({ email: notification.emailAddress });
 
         if (!user) {
-            console.log('[Webhook] User not found for email:', notification.emailAddress);
+            console.log('[Webhook] User not found for notification');
             return;
         }
 
@@ -100,7 +98,7 @@ router.post('/gmail', async (req, res) => {
             const headers = fullMessage.data.payload?.headers || [];
             const fromHeader = headers.find(h => h.name?.toLowerCase() === 'from');
             const sender = fromHeader?.value || '';
-            console.log('[Webhook] Processing message from:', sender);
+            console.log('[Webhook] Processing message:', msg.id);
 
             // Get message body (handle multipart)
             let body = '';
@@ -133,17 +131,15 @@ router.post('/gmail', async (req, res) => {
 
             // Strip HTML tags for matching
             const cleanBody = body.replace(/<[^>]*>?/gm, ' ').replace(/\s+/g, ' ').trim();
-            console.log('[Webhook] Clean body preview:', cleanBody.substring(0, 200));
 
             // Try each template
             for (const template of templates) {
                 const templateConfig = template.templateJson;
                 const templateSender = templateConfig.senderEmail?.toLowerCase() || '';
-                console.log(`[Webhook] Checking template "${templateConfig.bankName}" (sender: ${templateSender})`);
+                console.log(`[Webhook] Checking template "${templateConfig.bankName}"`);
 
                 // Check if sender matches
                 if (templateSender && !sender.toLowerCase().includes(templateSender)) {
-                    console.log('[Webhook] Sender mismatch, skipping');
                     continue;
                 }
 
@@ -151,10 +147,9 @@ router.post('/gmail', async (req, res) => {
 
                 // Parse the email - pass cleanBody instead of raw HTML
                 const parsed = parser.parse(cleanBody, templateConfig);
-                console.log('[Webhook] Parse result:', parsed);
 
                 if (parsed) {
-                    console.log('[Webhook] Parsed transaction:', parsed);
+                    console.log('[Webhook] Parsed transaction for message:', msg.id);
 
                     // Create pending transaction
                     const transaction = new Transaction();
